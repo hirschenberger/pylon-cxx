@@ -3,6 +3,9 @@
 
 namespace Pylon
 {
+    // forward declaration
+    class CActionTriggerConfiguration;
+    class IGigETransportLayer;
 
     // Due to interaction with CXX and namespaces, I had to put this definition
     // inside the Pylon namespace. Probably there is a better way.
@@ -56,6 +59,8 @@ namespace Pylon
     #endif
 
     bool instant_camera_retrieve_result(const std::unique_ptr<CInstantCamera> &, uint32_t, std::unique_ptr<CGrabResultPtr> &, TimeoutHandling);
+
+    void instant_camera_register_configuration(const std::unique_ptr<CInstantCamera>&, std::unique_ptr<CActionTriggerConfiguration>, ERegistrationMode, ECleanup);
 
     std::unique_ptr<CBooleanParameter> node_map_get_boolean_parameter(const MyNodeMap&, rust::Str);
     std::unique_ptr<CIntegerParameter> node_map_get_integer_parameter(const MyNodeMap&, rust::Str);
@@ -112,4 +117,8 @@ namespace Pylon
     #if defined(FEATURE_STREAM_WINDOWS)
     bool wait_object_wait(const std::unique_ptr<WaitObject>& wait_object, uint64_t timeout);
     #endif
+
+    std::unique_ptr<CActionTriggerConfiguration> new_action_trigger_configuration(uint32_t device_key, uint32_t group_key, uint32_t group_mask);
+    std::unique_ptr<IGigETransportLayer> new_gige_transport_layer();
+    bool gige_transport_layer_issue_action_command(const std::unique_ptr<IGigETransportLayer> &layer, uint32_t device_key, uint32_t group_key, uint32_t group_mask, rust::Str broadcast);
 } // namespace Pylon

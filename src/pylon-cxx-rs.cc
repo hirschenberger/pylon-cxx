@@ -4,6 +4,8 @@
 #endif
 #include <memory>
 #include "pylon/PylonIncludes.h"
+#include "pylon/gige/ActionTriggerConfiguration.h"
+#include <pylon/gige/GigETransportLayer.h>
 #include "pylon-cxx-rs.h"
 
 std::unique_ptr<std::vector<std::string>> to_std_vec_str(const Pylon::StringList_t& names)
@@ -207,6 +209,10 @@ namespace Pylon
             throw std::exception();
         }
         return camera->RetrieveResult(timeout, *result, eth);
+    }
+    
+    void instant_camera_register_configuration(const std::unique_ptr<CInstantCamera> &camera, std::unique_ptr<CActionTriggerConfiguration> config, ERegistrationMode mode, ECleanup clean) {
+        camera->RegisterConfiguration(config.get(), mode, clean);
     }
 
     std::unique_ptr<CBooleanParameter> node_map_get_boolean_parameter(const MyNodeMap& node_map, rust::Str c_name)
@@ -480,4 +486,16 @@ namespace Pylon
     }
     #endif
 
+    std::unique_ptr<CActionTriggerConfiguration> new_action_trigger_configuration(uint32_t device_key, uint32_t group_key, uint32_t group_mask) {
+        return std::make_unique<CActionTriggerConfiguration>(CActionTriggerConfiguration(device_key, group_key, group_mask));
+    }
+    
+    std::unique_ptr<IGigETransportLayer> new_gige_transport_layer() {
+        return std::unique_ptr<IGigETransportLayer>(dynamic_cast<IGigETransportLayer*>(CTlFactory::GetInstance().CreateTl(BaslerGigEDeviceClass)));
+    }
+    
+    bool gige_transport_layer_issue_action_command(const std::unique_ptr<IGigETransportLayer> &layer, uint32_t device_key, uint32_t group_key, uint32_t group_mask, rust::Str broadcast) {
+        Pylon::String_t b = Pylon::String_t(broadcast.data(), broadcast.length());
+        return layer->IssueActionCommand(device_key, group_key, group_mask, b);
+    }
 } // namespace Pylon

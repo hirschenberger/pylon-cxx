@@ -87,11 +87,28 @@ mod ffi {
         LatestImages,
         UpcomingImage,
     }
+    #[repr(u32)]
+    #[cxx_name = "ERegistrationMode"]
+    enum RegistrationMode {
+        #[cxx_name = "RegistrationMode_Append"]
+        Append,
+        #[cxx_name = "RegistrationMode_ReplaceAll"]
+        ReplaceAll,
+    }
+    #[repr(u32)]
+    #[cxx_name = "ECleanup"]
+    enum Cleanup {
+        #[cxx_name = "Cleanup_None"]
+        None,
+        #[cxx_name = "Cleanup_Delete"]
+        Delete,
+    }
 
     unsafe extern "C++" {
         include!("pylon/PylonIncludes.h");
-        //include!("pylon/WaitObject.h");
         include!("pylon/gige/BaslerGigECamera.h");
+        include!("pylon/gige/ActionTriggerConfiguration.h");
+        include!("pylon/gige/GigETransportLayer.h");
         include!("catcher.h");
         include!("pylon-cxx-rs.h");
 
@@ -107,6 +124,12 @@ mod ffi {
         type CCommandParameter;
         type MyNodeMap;
         type WaitObject;
+        #[rust_name = "RegistrationMode"]
+        type ERegistrationMode;
+        #[rust_name = "Cleanup"]
+        type ECleanup;
+        type CActionTriggerConfiguration;
+        type IGigETransportLayer;
 
         fn PylonInitialize();
         fn PylonTerminate(ShutDownLogging: bool);
@@ -154,6 +177,12 @@ mod ffi {
             grab_result: &mut UniquePtr<CGrabResultPtr>,
             timeout_handling: TimeoutHandling,
         ) -> Result<bool>;
+        fn instant_camera_register_configuration(
+            camera: &UniquePtr<CInstantCamera>,
+            config: UniquePtr<CActionTriggerConfiguration>,
+            mode: RegistrationMode,
+            cleanup: Cleanup,
+        ) -> Result<()>;
 
         fn instant_camera_get_node_map(camera: &UniquePtr<CInstantCamera>) -> Result<&MyNodeMap>;
         fn instant_camera_get_tl_node_map(camera: &UniquePtr<CInstantCamera>)
@@ -260,9 +289,26 @@ mod ffi {
         fn device_info_get_model_name(device_info: &UniquePtr<CDeviceInfo>) -> Result<String>;
         #[cfg(all(target_os = "windows", feature = "stream"))]
         fn wait_object_wait(wait_object: &UniquePtr<WaitObject>, timeout: u64) -> Result<bool>;
+        fn new_action_trigger_configuration(
+            device_key: u32,
+            group_key: u32,
+            group_mask: u32,
+        ) -> Result<UniquePtr<CActionTriggerConfiguration>>;
+        fn new_gige_transport_layer() -> Result<UniquePtr<IGigETransportLayer>>;
+        fn gige_transport_layer_issue_action_command(
+            layer: &UniquePtr<IGigETransportLayer>,
+            device_key: u32,
+            group_key: u32,
+            group_mask: u32,
+            broadcast: &str,
+        ) -> Result<bool>;
     }
 }
+
+pub use ffi::CActionTriggerConfiguration;
+pub use ffi::Cleanup;
 pub use ffi::GrabStrategy;
+pub use ffi::RegistrationMode;
 pub use ffi::TimeoutHandling;
 
 mod private {
@@ -670,6 +716,17 @@ impl InstantCamera {
         .into_rust()
     }
 
+    pub fn register_configuration(
+        &self,
+        config: ActionTriggerConfiguration,
+        mode: RegistrationMode,
+        cleanup: Cleanup,
+    ) -> PylonResult<()> {
+        ffi::instant_camera_register_configuration(&self.inner, config.inner, mode, cleanup)
+            .into_rust()?;
+        Ok(())
+    }
+
     #[cfg(all(target_os = "linux", feature = "stream"))]
     pub fn get_grab_result_fd(&self) -> PylonResult<std::os::unix::io::RawFd> {
         Ok(ffi::instant_camera_wait_object_fd(&self.inner))
@@ -862,6 +919,47 @@ impl Clone for DeviceInfo {
 }
 
 unsafe impl Send for DeviceInfo {}
+
+pub struct ActionTriggerConfiguration {
+    inner: cxx::UniquePtr<CActionTriggerConfiguration>,
+}
+
+impl ActionTriggerConfiguration {
+    pub const ALL_GROUP_MASK: u32 = u32::MAX;
+
+    pub fn new(device_key: u32, group_key: u32, group_mask: u32) -> PylonResult<Self> {
+        let inner = ffi::new_action_trigger_configuration(device_key, group_key, group_mask)?;
+        Ok(ActionTriggerConfiguration { inner })
+    }
+}
+
+pub struct GigETransportLayer {
+    inner: cxx::UniquePtr<ffi::IGigETransportLayer>,
+}
+
+impl GigETransportLayer {
+    pub fn new() -> PylonResult<Self> {
+        let inner = ffi::new_gige_transport_layer()?;
+        Ok(GigETransportLayer { inner })
+    }
+
+    pub fn issue_action_command(
+        &self,
+        device_key: u32,
+        group_key: u32,
+        group_mask: u32,
+        broadcast: &str,
+    ) -> PylonResult<bool> {
+        ffi::gige_transport_layer_issue_action_command(
+            &self.inner,
+            device_key,
+            group_key,
+            group_mask,
+            broadcast,
+        )
+        .into_rust()
+    }
+}
 
 fn path_to_string<P: AsRef<std::path::Path>>(path: P) -> PylonResult<String> {
     match path.as_ref().to_str() {
